@@ -1,0 +1,16 @@
+.env
+.venv/
+.flet/
+__pycache__/
+*.pyc
+.idea/
+mobile/uploads/*
+!mobile/uploads/.gitkeep
+*.webp
+*.wav
+*.png
+mobile/
+uruchomienie.txt
+pyproject.toml
+Dockerfile
+docker-compose.yml
