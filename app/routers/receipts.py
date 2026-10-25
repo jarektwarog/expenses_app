@@ -3,12 +3,12 @@ from typing import Optional, List
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from app.schemas import ReceiptResponse, ExpenseItem, CategoryCreate
+from app.schemas import ReceiptResponse, ExpenseItem, IncomeItem, ExpenseCategoryItem, IncomeCategoryItem
 from app.services.vision import parse_and_categorize_photo
 from app.services.sound import parse_and_categorize_sound
 from app import models
 from app.database import get_db
-from app.models import DBExpense, DBCategory
+from app.models import DBExpense, DBIncome, DBExpenseCategory, DBIncomeCategory
 
 router = APIRouter(prefix="/receipts", tags=["Receipts"])
 
@@ -67,7 +67,6 @@ async def analyze_photo(
             detail=f"Błąd przetwarzania obrazu przez model: {str(e)}"
         )
 
-##########################
 
 @router.post(
     "/analyze_voice",
@@ -109,6 +108,31 @@ async def analyze_voice(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Błąd przetwarzania głosu przez model: {str(e)}"
         )
+
+
+@router.post("/save")
+def save_incomes(incomes: List[IncomeItem], db: Session = Depends(get_db)):
+    db_items_to_save = []
+
+    for income in incomes:
+        # Konwersja daty ze stringa "YYYY-MM-DD" na obiekt datetime.date
+        try:
+            parsed_date = income.date
+        except ValueError:
+            # today as default
+            parsed_date = datetime.date.today()
+
+        # Utworzenie rekordu
+        db_item = models.DBIncome(
+            date=parsed_date,
+            category=income.category,
+            amount=income.amount
+        )
+        db.add(db_item)
+        db_items_to_save.append(db_item)
+
+    # Zrzut całego bloku danych (wszystkich wydatków z paragonu) do bazy
+    db.commit()
 
 
 @router.post("/save")
@@ -159,9 +183,9 @@ def print_expenses_to_logs(db: Session = Depends(get_db)):
     return {"status": "Zakończono. Sprawdź logi w terminalu Dockera!"}
 
 
-@router.get("/categories")
-def get_categories(db: Session = Depends(get_db)):
-    kategorie_z_bazy = db.query(DBCategory).all()
+@router.get("/income-categories")
+def get_income_categories(db: Session = Depends(get_db)):
+    kategorie_z_bazy = db.query(DBIncomeCategory).all()
 
     return [
         {"id": kategoria.id, "name": kategoria.name}
@@ -169,10 +193,49 @@ def get_categories(db: Session = Depends(get_db)):
     ]
 
 
-@router.post("/categories")
-def save_category(category_in: CategoryCreate, db: Session = Depends(get_db)):
+@router.post("/income-categories")
+def save_income_category(category_in: IncomeCategoryItem, db: Session = Depends(get_db)):
+    nowa_kategoria = DBIncomeCategory(name=category_in.name)
+
+    try:
+        db.add(nowa_kategoria)
+        db.commit()
+        db.refresh(nowa_kategoria)
+
+        return {"id": nowa_kategoria.id, "name": nowa_kategoria.name}
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Kategoria dochodu o podanej nazwie już istnieje.")
+
+
+@router.delete("/income-categories/{cat_id}")
+def delete_income_category(cat_id: int, db: Session = Depends(get_db)):
+    kategoria_do_usuniecia = db.query(DBIncomeCategory).filter(DBIncomeCategory.id == cat_id).first()
+
+    if not kategoria_do_usuniecia:
+        raise HTTPException(status_code=404, detail="Kategoria dochodu o podanym ID nie istnieje.")
+
+    db.delete(kategoria_do_usuniecia)
+    db.commit()
+
+    return {"message": "Kategoria dochodu została pomyślnie usunięta", "id": cat_id}
+
+
+@router.get("/expense-categories")
+def get_expense_categories(db: Session = Depends(get_db)):
+    kategorie_z_bazy = db.query(DBExpenseCategory).all()
+
+    return [
+        {"id": kategoria.id, "name": kategoria.name}
+        for kategoria in kategorie_z_bazy
+    ]
+
+
+@router.post("/expense-categories")
+def save_expense_category(category_in: ExpenseCategoryItem, db: Session = Depends(get_db)):
     # nowy obiekt modelu bazy danych
-    nowa_kategoria = DBCategory(name=category_in.name)
+    nowa_kategoria = DBExpenseCategory(name=category_in.name)
 
     try:
         # dodanie do sesji i zapis w Postgresie
@@ -190,10 +253,10 @@ def save_category(category_in: CategoryCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Kategoria o podanej nazwie już istnieje.")
 
 
-@router.delete("/categories/{cat_id}")
-def delete_category(cat_id: int, db: Session = Depends(get_db)):
+@router.delete("/expense-categories/{cat_id}")
+def delete_expense_category(cat_id: int, db: Session = Depends(get_db)):
     # szukanie kategorii o podanym ID w bazie danych
-    kategoria_do_usuniecia = db.query(DBCategory).filter(DBCategory.id == cat_id).first()
+    kategoria_do_usuniecia = db.query(DBExpenseCategory).filter(DBExpenseCategory.id == cat_id).first()
 
     if not kategoria_do_usuniecia:
         raise HTTPException(status_code=404, detail="Kategoria o podanym ID nie istnieje.")
@@ -203,6 +266,15 @@ def delete_category(cat_id: int, db: Session = Depends(get_db)):
     db.commit()
 
     return {"message": "Kategoria została pomyślnie usunięta", "id": cat_id}
+
+
+@router.get("/incomes", response_model=List[IncomeItem])
+def get_all_incomes(db: Session = Depends(get_db)):
+    try:
+        incomes = db.query(DBIncome).all()
+        return incomes
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Błąd bazy danych: {str(e)}")
 
 
 @router.get("/expenses", response_model=List[ExpenseItem])

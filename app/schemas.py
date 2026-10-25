@@ -10,7 +10,10 @@ class ReceiptItem(BaseModel):
 
 class ReceiptResponse(BaseModel):
     shop_name: Optional[str] = Field(default=None, description="Nazwa sklepu lub sprzedawcy")
-    date: Optional[str] = Field(default=None, description="Data paragonu w formacie YYYY-MM-DD")
+    date: str = Field(
+        default_factory=lambda: date.today().strftime("%Y-%m-%d"),
+        description="Dzisiejsza data w formacie YYYY-MM-DD"
+    )
     total_amount: Optional[float] = Field(default=None, description="Łączna kwota do zapłaty")
     category: str = Field(description="Przypisana kategoria z listy dostarczonej przez użytkownika")
     sum: float = Field(description="Suma cen po uwzględnieniu rabatów w danej kategorii")
@@ -24,5 +27,16 @@ class ExpenseItem(BaseModel):
     class Config:
         orm_mode = True
 
-class CategoryCreate(BaseModel):
+class IncomeItem(BaseModel):
+    date: date
+    category: str
+    amount: float
+
+    class Config:
+        orm_mode = True
+
+class ExpenseCategoryItem(BaseModel):
+    name: str
+
+class IncomeCategoryItem(BaseModel):
     name: str
