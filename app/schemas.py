@@ -25,7 +25,7 @@ class ExpenseItem(BaseModel):
     amount: float
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 class IncomeItem(BaseModel):
     date: date
@@ -33,7 +33,7 @@ class IncomeItem(BaseModel):
     amount: float
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 class ExpenseCategoryItem(BaseModel):
     name: str

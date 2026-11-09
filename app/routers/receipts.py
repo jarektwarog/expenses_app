@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from app.schemas import ReceiptResponse, ExpenseItem, IncomeItem, ExpenseCategoryItem, IncomeCategoryItem
-from app.services.vision import parse_and_categorize_photo
+from app.services.vision import process_receipt_pipeline
 from app.services.sound import parse_and_categorize_sound
 from app import models
 from app.database import get_db
@@ -55,7 +55,7 @@ async def analyze_photo(
 
     try:
         content = await file.read()
-        result = await parse_and_categorize_photo(
+        result = await process_receipt_pipeline(
             image_bytes=content,
             mime_type=file.content_type,
             categories=category_list

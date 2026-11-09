@@ -12,3 +12,5 @@ psycopg2-binary>=2.9.13
 sqlalchemy>=2.1.4
 faster_whisper>=1.2.1
 psycopg[binary]>=3.1.18
+paddlepaddle>=2.5.2
+paddleocr>=2.7.3
